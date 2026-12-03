@@ -10,7 +10,8 @@
     "serve": "vite preview",
     "test": "npm run build && playwright test",
     "test:integration-update": "npm run build && playwright test --update-snapshots=all",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "deploy": "gh-pages -d dist"
   },
   "repository": {},
   "keywords": [
@@ -29,6 +30,7 @@
   "devDependencies": {
     "@playwright/test": "1.65.1",
     "@types/node": "^22.10.2",
+    "gh-pages": "^6.3.0",
     "typescript": "5.9.3",
     "vite": "6.4.6"
   }

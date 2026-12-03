@@ -20,7 +20,7 @@ export class Inimigo extends Actor {
     const direcao = this.jogador.pos.sub(this.pos);
     this.vel = direcao.normalize().scale(VELOCIDADE);
 
-    if (direcao.size < DISTANCIA_TOQUE) {
+    if (direcao.distance()< DISTANCIA_TOQUE) {
       this.aoTocar(this);
     }
   }

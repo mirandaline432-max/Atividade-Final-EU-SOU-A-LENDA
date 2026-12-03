@@ -1,4 +1,4 @@
-import { Actor, BaseAlign, Color, Engine, Font, Keys, Label, Scene, TextAlign, vec } from "excalibur";
+import { Actor, Color, Engine, Font, Keys, Label, Scene, TextAlign, vec } from "excalibur";
 
 export class Inicio extends Scene {
     override onInitialize(engine: Engine): void {
