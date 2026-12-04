@@ -1,29 +1,38 @@
 import { Animation, ImageSource, Loader, range, SpriteSheet } from "excalibur";
 
-// It is convenient to put your resources in one place
+// Importa direto da sua pasta src/images/ onde os arquivos já estão
+import fundoImg from "./images/fundo.jpg";
+import casaAbertaImg from "./images/casa_aberta.png";
+import casaFechadaImg from "./images/casa_fechada.png";
+import geradorConectadoImg from "./images/gerador_conectado.png";
+import geradorDesconectadoImg from "./images/gerador_desconectado.png";
+import hortaImg from "./images/horta.png";
+import alhoImg from "./images/alho_colhido.png";
+import playerIdleImg from "./images/player.png";
+import playerWalkImg from "./images/player_andando.png";
+import vampiroWalkImg from "./images/vampiro.png";
+import vampiroAtaqueImg from "./images/vampiro_ataque.png";
+
 export const Resources = {
-  Fundo: new ImageSource("./images/fundo.jpg"),
-  CasaAberta: new ImageSource("./images/casa_aberta.png"),
-  CasaFechada: new ImageSource("./images/casa_fechada.png"),
-  GeradorConectado: new ImageSource("./images/gerador_conectado.png"),
-  GeradorDesconectado: new ImageSource("./images/gerador_desconectado.png"),
-  Horta: new ImageSource("./images/horta.png"),
-  Alho: new ImageSource("./images/alho_colhido.png"),
-  PlayerIdle: new ImageSource("./images/player.png"),
-  PlayerWalk: new ImageSource("./images/player_andando.png"),
-  VampiroWalk: new ImageSource("./images/vampiro.png"),
-  VampiroAtaque: new ImageSource("./images/vampiro_ataque.png"),
+  Fundo: new ImageSource(fundoImg),
+  CasaAberta: new ImageSource(casaAbertaImg),
+  CasaFechada: new ImageSource(casaFechadaImg),
+  GeradorConectado: new ImageSource(geradorConectadoImg),
+  GeradorDesconectado: new ImageSource(geradorDesconectadoImg),
+  Horta: new ImageSource(hortaImg),
+  Alho: new ImageSource(alhoImg),
+  PlayerIdle: new ImageSource(playerIdleImg),
+  PlayerWalk: new ImageSource(playerWalkImg),
+  VampiroWalk: new ImageSource(vampiroWalkImg),
+  VampiroAtaque: new ImageSource(vampiroAtaqueImg),
 } as const;
 
-// We build a loader and add all of our resources to the boot loader
 export const loader = new Loader();
 for (const res of Object.values(Resources)) {
   loader.addResource(res);
 }
 
-// Helper para fatiar os SpriteSheets e montar as animações assim que o jogo carregar
 export function getSpritesAndAnimations() {
-  // Horta (grade 2x2: (0,0)=vazia, (1,0)=plantada, (0,1)=crescendo, (1,1)=pronta)
   const hortaSheet = SpriteSheet.fromImageSource({
     image: Resources.Horta,
     grid: {
@@ -34,7 +43,6 @@ export function getSpritesAndAnimations() {
     },
   });
 
-  // Alho (1x3: (0,0)=fresco, (1,0)=seco, (2,0)=podre)
   const alhoSheet = SpriteSheet.fromImageSource({
     image: Resources.Alho,
     grid: {
@@ -45,7 +53,6 @@ export function getSpritesAndAnimations() {
     },
   });
 
-  // Player Parado (1x4)
   const playerIdleSheet = SpriteSheet.fromImageSource({
     image: Resources.PlayerIdle,
     grid: {
@@ -57,7 +64,6 @@ export function getSpritesAndAnimations() {
   });
   const playerIdleAnim = Animation.fromSpriteSheet(playerIdleSheet, range(0, 3), 250);
 
-  // Player Andando (1x4)
   const playerWalkSheet = SpriteSheet.fromImageSource({
     image: Resources.PlayerWalk,
     grid: {
@@ -69,7 +75,6 @@ export function getSpritesAndAnimations() {
   });
   const playerWalkAnim = Animation.fromSpriteSheet(playerWalkSheet, range(0, 3), 140);
 
-  // Vampiro Andando (1x4)
   const vampiroWalkSheet = SpriteSheet.fromImageSource({
     image: Resources.VampiroWalk,
     grid: {
@@ -81,7 +86,6 @@ export function getSpritesAndAnimations() {
   });
   const vampiroWalkAnim = Animation.fromSpriteSheet(vampiroWalkSheet, range(0, 3), 160);
 
-  // Vampiro Ataque (1x4)
   const vampiroAtaqueSheet = SpriteSheet.fromImageSource({
     image: Resources.VampiroAtaque,
     grid: {
