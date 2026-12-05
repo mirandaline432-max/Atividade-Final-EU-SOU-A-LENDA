@@ -22,7 +22,7 @@ const game = new Engine({
   // },
   // fixedUpdateTimestep: 16 // Turn on fixed update timestep when consistent physic simulation is important
 });
-game.showDebug(true);
+//game.showDebug(true);
 
 game.start('inicio', { // name of the start scene 'start'
   loader, // Optional loader (but needed for loading images/sounds)
