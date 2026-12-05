@@ -10,14 +10,14 @@ export class Horta extends Actor {
   private tempo = 0;
   private sheet!: SpriteSheet;
 
-  constructor(
+    constructor(
     private jogador: Player,
     private aoColher: () => void,
     private ehDia: () => boolean
   ) {
     super({
       name: "Horta",
-      pos: vec(278, 250), // encaixa exato no retângulo de terra do fundo
+      pos: vec(226, 250), // encaixa exato no losango vermelho da horta
       width: 240,
       height: 120,
       z: 1,
@@ -28,9 +28,10 @@ export class Horta extends Actor {
     const { hortaSheet } = getSpritesAndAnimations();
     this.sheet = hortaSheet;
 
-    this.scale = vec(0.22, 0.22);
+    this.scale = vec(0.24, 0.24); // tamanho exato do terreno reservado
     this.atualizarSprite();
   }
+
 
   private atualizarSprite(): void {
     // Mapeia estagio (0, 1, 2, 3) para (coluna, linha) na grade 2x2:

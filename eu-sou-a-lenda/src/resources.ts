@@ -62,7 +62,8 @@ export function getSpritesAndAnimations() {
       spriteHeight: Resources.PlayerIdle.height,
     },
   });
-  const playerIdleAnim = Animation.fromSpriteSheet(playerIdleSheet, range(0, 3), 250);
+    const playerIdleAnim = Animation.fromSpriteSheet(playerIdleSheet, range(0, 3), 450);
+
 
   const playerWalkSheet = SpriteSheet.fromImageSource({
     image: Resources.PlayerWalk,
@@ -73,7 +74,8 @@ export function getSpritesAndAnimations() {
       spriteHeight: Resources.PlayerWalk.height,
     },
   });
-  const playerWalkAnim = Animation.fromSpriteSheet(playerWalkSheet, range(0, 3), 140);
+    const playerWalkAnim = Animation.fromSpriteSheet(playerWalkSheet, range(0, 3), 220);
+
 
   const vampiroWalkSheet = SpriteSheet.fromImageSource({
     image: Resources.VampiroWalk,
