@@ -1,4 +1,4 @@
-import { Actor, Canvas, Color, DefaultLoader, Engine, ExcaliburGraphicsContext, Font, Label, Scene, SceneActivationContext, Sprite, vec } from "excalibur";
+import { Actor, Canvas, CollisionType, Color, DefaultLoader, Engine, ExcaliburGraphicsContext, Font, Label, Scene, SceneActivationContext, Sprite, vec } from "excalibur";
 import { Player } from "./player";
 import { Horta } from "./horta";
 import { Inimigo } from "./inimigo";
@@ -60,10 +60,13 @@ export class MyLevel extends Scene {
         });
         this.casa.graphics.use(this.casaAbertaSprite);
 
-        // 3. Gerador conectado na parede esquerda da casa
+        // 3. Gerador conectado na caixa elétrica (reduzido e alinhado com colisão)
         const gerador = new Actor({
-            pos: vec(375, 265),
-            scale: vec(0.14, 0.14),
+            pos: vec(395, 232),
+            scale: vec(0.08, 0.08),
+            width: 350,
+            height: 300,
+            collisionType: CollisionType.Fixed,
             z: 2,
         });
         gerador.graphics.use(Resources.GeradorConectado.toSprite());
@@ -119,6 +122,36 @@ export class MyLevel extends Scene {
         this.add(iconeAlho);
         this.add(this.placar);
         this.add(this.relogio);
+
+        // 7. Colisões invisíveis das paredes da casa (deixando a porta livre) e das cercas
+        this.criarColisoesCenario();
+    }
+
+    private criarColisoesCenario(): void {
+        const criarBarreira = (x: number, y: number, largura: number, altura: number, anguloGraus: number) => {
+            const barreira = new Actor({
+                pos: vec(x, y),
+                width: largura,
+                height: altura,
+                rotation: (anguloGraus * Math.PI) / 180,
+                collisionType: CollisionType.Fixed,
+            });
+            this.add(barreira);
+        };
+
+        // Paredes da casa (vão da porta aberto)
+        criarBarreira(475, 145, 210, 14, -27); // parede superior esquerda
+        criarBarreira(635, 145, 210, 14, 27);  // parede superior direita
+        criarBarreira(665, 240, 195, 14, -27); // parede inferior direita
+        criarBarreira(445, 230, 110, 14, 27);  // parede inferior esquerda (antes da porta)
+        criarBarreira(565, 290, 45, 14, 27);   // quina inferior após a porta
+
+        // Cercas do quintal (portão da trilha livre)
+        criarBarreira(290, 140, 340, 12, -27); // cerca fundo esquerda
+        criarBarreira(620, 115, 360, 12, 27);  // cerca fundo direita
+        criarBarreira(725, 315, 290, 12, -27); // cerca lateral direita
+        criarBarreira(255, 325, 260, 12, 27);  // cerca da rua (esquerda do portão)
+        criarBarreira(515, 455, 230, 12, 27);  // cerca da rua (direita do portão)
     }
 
     // sorteia uma das 4 bordas e cria um inimigo ali
@@ -188,7 +221,6 @@ export class MyLevel extends Scene {
     }
 
     override onActivate(context: SceneActivationContext<unknown>): void {
-        // Garante que ao reiniciar vindo do Game Over o jogo volte limpo
         this.alhos = 0;
         this.dia = true;
         this.fim = false;
@@ -197,7 +229,7 @@ export class MyLevel extends Scene {
         this.placar.text = "0";
         this.relogio.text = "Dia";
         this.relogio.font.color = Color.Yellow;
-        this.jogador.pos = vec(555, 210);
+        this.jogador.pos = vec(555, 195);
         if (this.casa && this.casaAbertaSprite) {
             this.casa.graphics.use(this.casaAbertaSprite);
         }

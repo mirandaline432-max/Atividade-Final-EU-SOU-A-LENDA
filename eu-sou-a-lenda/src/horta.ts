@@ -17,7 +17,7 @@ export class Horta extends Actor {
   ) {
     super({
       name: "Horta",
-      pos: vec(225, 345), // alinhado com o espaço da horta no fundo isométrico
+      pos: vec(278, 250), // encaixa exato no retângulo de terra do fundo
       width: 240,
       height: 120,
       z: 1,
@@ -28,8 +28,7 @@ export class Horta extends Actor {
     const { hortaSheet } = getSpritesAndAnimations();
     this.sheet = hortaSheet;
 
-    // Ajuste a escala conforme o tamanho em pixels do seu PNG
-    this.scale = vec(0.26, 0.26);
+    this.scale = vec(0.22, 0.22);
     this.atualizarSprite();
   }
 

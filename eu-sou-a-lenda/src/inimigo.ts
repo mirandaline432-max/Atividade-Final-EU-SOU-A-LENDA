@@ -1,4 +1,4 @@
-import { Actor, Animation, Engine, vec } from "excalibur";
+import { Actor, Animation, CollisionType, Engine, vec } from "excalibur";
 import { Player } from "./player";
 import { getSpritesAndAnimations } from "./resources";
 
@@ -18,9 +18,10 @@ export class Inimigo extends Actor {
     super({
       name: "Inimigo",
       pos: vec(x, y),
-      width: 30,
-      height: 30,
-      z: 5, // fica acima do cenário/casa e abaixo da escuridão (z = 10)
+      width: 140,
+      height: 160,
+      collisionType: CollisionType.Passive, // não trava nas barreiras invisíveis
+      z: 5,
     });
   }
 
@@ -29,8 +30,7 @@ export class Inimigo extends Actor {
     this.walkAnim = vampiroWalkAnim;
     this.attackAnim = vampiroAtaqueAnim;
 
-    // Ajuste a escala conforme o tamanho em pixels do seu PNG
-    this.scale = vec(0.18, 0.18);
+    this.scale = vec(0.11, 0.11); // mesma proporção do player
     this.graphics.use(this.walkAnim);
   }
 
