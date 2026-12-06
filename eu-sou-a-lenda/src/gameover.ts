@@ -1,4 +1,4 @@
-import { Actor, Color, Engine, Font, Keys, Label, Polygon, Scene, TextAlign, vec } from "excalibur";
+import { Actor, BaseAlign, Color, Engine, Font, Keys, Label, Polygon, Scene, TextAlign, vec } from "excalibur";
 
 export class GameOver extends Scene {
     override onInitialize(engine: Engine): void {
@@ -38,22 +38,32 @@ export class GameOver extends Scene {
         });
         this.add(titulo);
 
-        // botão: moldura + miolo + texto
-        const molduraBotao = new Actor({ pos: vec(400, 465), width: 220, height: 56, color: Color.fromHex('#6f8a96') });
-        const botao = new Actor({ pos: vec(400, 465), width: 208, height: 44, color: Color.fromHex('#141a26') });
-        botao.on('pointerdown', () => window.location.reload());
-        const textoBotao = new Label({
-            text: 'VOLTAR',
-            pos: vec(400, 475),
-            font: new Font({ size: 26, color: Color.fromHex('#c0392b'), family: 'monospace', textAlign: TextAlign.Center }),
-        });
-        this.add(molduraBotao);
-        this.add(botao);
-        this.add(textoBotao);
+        // botões: moldura + miolo + texto
+        const criarBotao = (y: number, texto: string, aoClicar: () => void) => {
+            const moldura = new Actor({ pos: vec(400, y), width: 300, height: 54, color: Color.fromHex('#6f8a96') });
+            const botao = new Actor({ pos: vec(400, y), width: 288, height: 42, color: Color.fromHex('#141a26') });
+            botao.on('pointerdown', aoClicar);
+            const rotulo = new Label({
+                text: texto,
+                pos: vec(400, y),
+                font: new Font({
+                    size: 24,
+                    color: Color.fromHex('#c0392b'),
+                    family: 'monospace',
+                    textAlign: TextAlign.Center,
+                    baseAlign: BaseAlign.Middle,
+                }),
+            });
+            this.add(moldura);
+            this.add(botao);
+            this.add(rotulo);
+        };
+        criarBotao(458, 'JOGAR NOVAMENTE', () => engine.goToScene('jogo'));
+        criarBotao(522, 'MENU', () => engine.goToScene('inicio'));
 
         const dica = new Label({
-            text: 'ENTER ou clique para voltar ao menu',
-            pos: vec(400, 550),
+            text: 'ENTER para jogar novamente',
+            pos: vec(400, 568),
             font: new Font({ size: 16, color: Color.Gray, family: 'monospace', textAlign: TextAlign.Center }),
         });
         this.add(dica);
@@ -61,7 +71,7 @@ export class GameOver extends Scene {
 
     override onPreUpdate(engine: Engine, elapsedMs: number): void {
         if (engine.input.keyboard.wasPressed(Keys.Enter)) {
-            window.location.reload(); // recomeça tudo do zero, direto no menu
+            engine.goToScene('jogo'); // o onActivate da fase zera tudo
         }
     }
 }
