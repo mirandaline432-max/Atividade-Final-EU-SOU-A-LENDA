@@ -35,18 +35,35 @@ import {
 } from "./casa";
 import { EstadoPortao, EstadoTarefas, Tarefa, sortearTarefas } from "./tarefas";
 import { Peca, pecasAlinhadas } from "./sprites";
-import { ContextoRecompensa, Recompensa, TipoRecompensa, recompensaDoTipo, sortearRecompensa } from "./recompensas";
+import {
+    ContextoRecompensa,
+    Recompensa,
+    TipoComum,
+    TipoRecompensa,
+    ehExtra,
+    recompensaDoTipo,
+    sortearRecompensa,
+} from "./recompensas";
 import {
     DURACAO_DIA,
+    MAX_VAMPIROS,
     chanceDeSobreviverAoSol,
+    dicaDoLivro,
     duracaoNoite,
     intervaloInimigo,
     nivelDeInteligencia,
     velocidadeVampiro,
 } from "./dificuldade";
+import { Itens, iconeDeItemExtra } from "./itens";
+import { Baus, BauNoChao } from "./bau";
+import { Cachorro, POS_CACHORRO } from "./cachorro";
+import { Laboratorio, POS_LAB } from "./laboratorio";
+import { Estresse } from "./estresse";
+import { POS_MUSICA, SalaMusica } from "./salaMusica";
 
 const TEMPO_INTERACAO = 1200; // ms segurando E
 const META_ALHOS_DIA = 2;
+const ESCALA_TEXTO = 0.86; // tamanho dos textos da tela (1 = tamanho original; menor = texto menor)
 
 // recompensa por sobreviver: a cada N noites o jogador ganha tábuas
 const NOITES_POR_RECOMPENSA = 3;
@@ -57,6 +74,7 @@ const TABUAS_INICIAIS = 3;
 const SEMENTES_INICIAIS = 2; // só dá para plantar; o resto vem das recompensas
 
 const CHANCE_TOMADA_SOLTA = 0.4; // chance, a cada amanhecer, de a tomada do gerador 1 soltar
+const CHANCE_SEMENTE_NA_COLHEITA = 0.25; // chance de a colheita devolver uma semente
 
 const POS_PORTA = vec(465, 220);
 const POS_GERADOR = vec(345, 205);
@@ -68,12 +86,12 @@ const AJUSTE_ABERTA = { escala: 1.011, dx: -2.8, dy: 0.2 };
 
 // chão VISÍVEL da casa (a frente fica mais acima para o player não subir na parede)
 const CASA_INTERIOR: [number, number][] = [
-    [411, 132],
+    [405, 139],
     [543, 61],
-    [715, 136],
-    [555, 211],
-    [485, 172],
-    [433, 144],
+    [735, 152],
+    [563, 232],
+    [495, 195],
+    [440, 164],
 ];
 
 // === PORTÃO DA CERCA (no vão da cerca da frente; a geometria fica em casa.ts) ===
@@ -133,7 +151,6 @@ export class MyLevel extends Scene {
     private dicaAcao = "";
     private aviso = "";
     private tempoAviso = 0;
-    //private duracaoAviso = 1;
     private textoRelogio = "Dia 1 (30)";
     private avisouSol = false;
 
@@ -144,6 +161,16 @@ export class MyLevel extends Scene {
     private flashAmanhecer = 0; // brilho da luz do sol ao amanhecer
 
     jogador = new Player();
+    itens = new Itens();
+    baus = new Baus(this);
+    cachorro = new Cachorro(this);
+    laboratorio = new Laboratorio(this);
+    estresse = new Estresse();
+    salaMusica = new SalaMusica(this);
+    private musicaHoje = 0;
+    private sangueColetadoHoje = 0;
+    private analisadasHoje = 0;
+
     private hortas: Horta[] = [];
     private casa!: Actor;
     private colarEsquerdo!: Actor;
@@ -296,12 +323,13 @@ export class MyLevel extends Scene {
                     ctx.globalCompositeOperation = "destination-out";
                     // Lanterna curta do jogador
                     const p = this.jogador.pos;
-                    const luzPlayer = ctx.createRadialGradient(p.x, p.y, 30, p.x, p.y, 115);
+                    const raioLuz = this.estresse.raioLanterna(115);
+                    const luzPlayer = ctx.createRadialGradient(p.x, p.y, 30, p.x, p.y, raioLuz);
                     luzPlayer.addColorStop(0, "rgba(0, 0, 0, 1)");
                     luzPlayer.addColorStop(1, "rgba(0, 0, 0, 0)");
                     ctx.fillStyle = luzPlayer;
                     ctx.beginPath();
-                    ctx.arc(p.x, p.y, 115, 0, Math.PI * 2);
+                    ctx.arc(p.x, p.y, raioLuz, 0, Math.PI * 2);
                     ctx.fill();
                     // Eletricidade dos geradores ilumina TODO o interior da casa à noite
                     if (this.casaComEnergia) {
@@ -355,6 +383,9 @@ export class MyLevel extends Scene {
         this.criarCercas();
         this.criarPortao();
         this.criarColisoesCenario();
+        this.cachorro.criar();
+        this.laboratorio.criar();
+        this.salaMusica.criar();
     }
 
     // =====================================================================
@@ -371,19 +402,24 @@ export class MyLevel extends Scene {
         tamanho = 16,
         alinhar: CanvasTextAlign = "left",
     ): void {
-        ctx.font = `bold ${tamanho}px sans-serif`;
+        ctx.font = `bold ${Math.max(10, Math.round(tamanho * ESCALA_TEXTO))}px sans-serif`;
         ctx.textAlign = alinhar;
         ctx.textBaseline = "alphabetic";
-        ctx.lineJoin = "round";
-        ctx.lineWidth = Math.max(3, tamanho / 4);
-        ctx.strokeStyle = "rgba(0, 0, 0, 0.9)";
-        ctx.strokeText(texto, x, y);
+        // sem borda: uma sombra suave atrás das letras dá o contraste (desenhada duas vezes para ficar mais forte)
+        ctx.shadowColor = "rgba(0, 0, 0, 0.95)";
+        ctx.shadowBlur = 4;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 1;
         ctx.fillStyle = cor;
         ctx.fillText(texto, x, y);
+        ctx.fillText(texto, x, y);
+        ctx.shadowColor = "transparent";
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
     }
 
     private quebrarTexto(ctx: CanvasRenderingContext2D, texto: string, larguraMax: number, tamanho: number): string[] {
-        ctx.font = `bold ${tamanho}px sans-serif`;
+        ctx.font = `bold ${Math.max(10, Math.round(tamanho * ESCALA_TEXTO))}px sans-serif`;
         const linhas: string[] = [];
         let atual = "";
         for (const palavra of texto.split(" ")) {
@@ -402,9 +438,14 @@ export class MyLevel extends Scene {
     private desenharHud(ctx: CanvasRenderingContext2D): void {
         ctx.clearRect(0, 0, 800, 600);
 
+        // clarão branco da granada de luz
+        this.itens.desenharEfeitos(ctx);
+
         // barra de cima: alhos, relógio e inventário
         this.texto(ctx, String(this.alhos), 62, 42, "#ffffff", 26);
         this.texto(ctx, this.textoRelogio, 112, 40, this.dia ? "#fde047" : "#67e8f9", 22);
+        this.estresse.desenharBarra(ctx, 112, 47, 120, 6);
+        this.texto(ctx, "Estresse", 240, 54, "#e2e8f0", 11);
 
         const itens: [string, number, string][] = [
             ["Tábuas", this.tabuas, "#fbbf24"],
@@ -419,6 +460,16 @@ export class MyLevel extends Scene {
             const t = `${nome}: ${qtd}`;
             this.texto(ctx, t, x, 40, cor, 14);
             x += ctx.measureText(t).width + 14;
+        }
+
+        // segunda linha do placar: itens novos (pistola, pregos, granada, espelho, ração, amostras)
+        const extras = this.itens.itensDoHud();
+        if (this.laboratorio.amostras > 0) extras.push(["Amostras", this.laboratorio.amostras, "#f87171"]);
+        let x2 = 330;
+        for (const [nome, qtd, cor] of extras) {
+            const t = `${nome}: ${qtd}`;
+            this.texto(ctx, t, x2, 64, cor, 14);
+            x2 += ctx.measureText(t).width + 14;
         }
 
         // painel de tarefas (T mostra e esconde)
@@ -540,6 +591,7 @@ export class MyLevel extends Scene {
             ctx.arc(premio.ator.pos.x, premio.ator.pos.y, 16 + 2 * Math.sin(t * 4), 0, Math.PI * 2);
             ctx.stroke();
         }
+        this.baus.desenharAneis(ctx, t);
 
         const p = this.jogador.pos;
         if (this.cercasParaConstruir > 0) {
@@ -576,7 +628,6 @@ export class MyLevel extends Scene {
     private mostrarAviso(texto: string, duracao = 5500): void {
         this.aviso = texto;
         this.tempoAviso = duracao;
-        this.duracaoAviso = duracao;
     }
 
     // =====================================================================
@@ -771,25 +822,35 @@ export class MyLevel extends Scene {
         ).sort((x, y) => x.centro.distance(p) - y.centro.distance(p))[0];
     }
 
+    // pregos são usados primeiro; se não tiver prego, gasta tábua
+    private temMaterial(): boolean {
+        return this.tabuas >= 1 || this.itens.pregos >= 1;
+    }
+
+    private gastarMaterial(): void {
+        if (this.itens.pregos >= 1) this.itens.pregos--;
+        else this.tabuas--;
+    }
+
     private consertarCerca(b: Barreira): void {
-        if (this.tabuas < 1) return;
-        this.tabuas--;
+        if (!this.temMaterial()) return;
+        this.gastarMaterial();
         b.vida = b.vidaMax;
         this.ligarColisor(b);
         definirBarreiraInteira(b, true);
         this.mostrarCerca(b);
     }
 
-    // interação com um trecho de cerca danificado (segurar E), só de dia e gastando tábuas
+    // interação com um trecho de cerca danificado (segurar E), só de dia e gastando tábuas ou pregos
     private interagirComCerca(b: Barreira, teclado: Keyboard, elapsedMs: number): void {
         const estado = b.inteira ? "danificada" : "quebrada";
         let podeConsertar = false;
         if (!this.dia) {
             this.dicaAcao = `Cerca ${estado}: só dá para consertar de dia`;
-        } else if (this.tabuas < 1) {
-            this.dicaAcao = `Cerca ${estado}: falta uma tábua`;
+        } else if (!this.temMaterial()) {
+            this.dicaAcao = `Cerca ${estado}: falta uma tábua ou prego`;
         } else {
-            this.dicaAcao = "Segure [E] para consertar a cerca (1 tábua)";
+            this.dicaAcao = "Segure [E] para consertar a cerca (1 tábua ou 1 prego)";
             podeConsertar = true;
         }
         if (podeConsertar) {
@@ -841,8 +902,8 @@ export class MyLevel extends Scene {
     }
 
     private consertarPortao(): void {
-        if (this.tabuas < 1) return;
-        this.tabuas--;
+        if (!this.temMaterial()) return;
+        this.gastarMaterial();
         this.estadoPortao = "inteiro";
         this.vidaPortao = VIDA_PORTAO;
         BARREIRA_PORTAO.vida = BARREIRA_PORTAO.vidaMax;
@@ -852,14 +913,14 @@ export class MyLevel extends Scene {
     }
 
     private reforcarPortao(): void {
-        if (this.tabuas < 1) return;
-        this.tabuas--;
+        if (!this.temMaterial()) return;
+        this.gastarMaterial();
         this.estadoPortao = "reforcado";
         this.vidaPortao = VIDA_PORTAO_REFORCADO;
         this.mostrarPortao();
     }
 
-    // interação com o portão (segurar E): consertar ou reforçar, só de dia e gastando tábuas
+    // interação com o portão (segurar E): consertar ou reforçar, só de dia e gastando tábuas ou pregos
     private interagirComPortao(teclado: Keyboard, elapsedMs: number): void {
         const vidaMax = this.estadoPortao === "reforcado" ? VIDA_PORTAO_REFORCADO : VIDA_PORTAO;
         let acao: (() => void) | undefined;
@@ -867,18 +928,18 @@ export class MyLevel extends Scene {
         if (this.estadoPortao === "quebrado") {
             if (!this.dia) {
                 this.dicaAcao = "Portão arrombado! Só dá para consertar de dia";
-            } else if (this.tabuas < 1) {
-                this.dicaAcao = "Portão arrombado! Falta uma tábua";
+            } else if (!this.temMaterial()) {
+                this.dicaAcao = "Portão arrombado! Falta uma tábua ou prego";
             } else {
-                this.dicaAcao = "Segure [E] para consertar o portão (1 tábua)";
+                this.dicaAcao = "Segure [E] para consertar o portão (1 tábua ou 1 prego)";
                 acao = () => this.consertarPortao();
             }
-        } else if (this.estadoPortao === "inteiro" && this.dia && this.tabuas >= 1) {
+        } else if (this.estadoPortao === "inteiro" && this.dia && this.temMaterial()) {
             if (this.vidaPortao < VIDA_PORTAO) {
-                this.dicaAcao = "Segure [E] para consertar o portão (1 tábua)";
+                this.dicaAcao = "Segure [E] para consertar o portão (1 tábua ou 1 prego)";
                 acao = () => this.consertarPortao();
             } else {
-                this.dicaAcao = "Segure [E] para reforçar o portão (1 tábua)";
+                this.dicaAcao = "Segure [E] para reforçar o portão (1 tábua ou 1 prego)";
                 acao = () => this.reforcarPortao();
             }
         } else {
@@ -956,15 +1017,15 @@ export class MyLevel extends Scene {
     }
 
     // =====================================================================
-    // PRÊMIOS NO CHÃO
+    // PRÊMIOS NO CHÃO E BAÚS
     // =====================================================================
     private cercasConstruidas(): number {
         return BARREIRAS.filter((b) => b.tipo === "cerca" && b.construida).length;
     }
 
-    // trechos de cerca ainda sem dono: nem construídos, nem na mão, nem no chão
+    // trechos de cerca ainda sem dono: nem construídos, nem na mão, nem no chão, nem num baú
     private cercasLivres(): number {
-        const noChao = this.premiosNoChao.filter((p) => p.tipo === "cerca").length;
+        const noChao = this.premiosNoChao.filter((p) => p.tipo === "cerca").length + this.baus.quantidade("cerca");
         return Math.max(0, this.slotsLivres().length - this.cercasParaConstruir - noChao);
     }
 
@@ -974,10 +1035,13 @@ export class MyLevel extends Scene {
             cercasConstruidas: this.cercasConstruidas(),
             portaoObtido: this.portaoObtido,
             gerador2Liberado: this.gerador2Liberado,
+            livroObtido: this.itens.livro,
+            armaObtida: this.itens.arma,
         };
     }
 
     private iconeDoPremio(tipo: TipoRecompensa): Graphic {
+        if (ehExtra(tipo)) return iconeDeItemExtra(tipo);
         if (tipo === "combustivel") {
             return new Canvas({
                 width: 26,
@@ -996,7 +1060,7 @@ export class MyLevel extends Scene {
                 },
             });
         }
-        const imagens: Record<Exclude<TipoRecompensa, "combustivel">, [ImageSource, number]> = {
+        const imagens: Record<TipoComum, [ImageSource, number]> = {
             semente: [Resources.IconeAlho, 22],
             cerca: [Resources.CercaInteira, 44],
             tabua: [Resources.ItemKitReparos, 28],
@@ -1011,20 +1075,37 @@ export class MyLevel extends Scene {
     // o prêmio cai perto do jogador, dentro ou fora da casa, onde ele estiver
     private posicaoParaPremio(): Vector {
         const p = this.jogador.pos;
-        for (let i = 0; i < 14; i++) {
+        for (let i = 0; i < 24; i++) {
             const angulo = Math.random() * Math.PI * 2;
             const raio = 34 + Math.random() * 14;
             const c = vec(p.x + Math.cos(angulo) * raio, p.y + Math.sin(angulo) * raio * 0.6);
-            if (c.x > 14 && c.x < 786 && c.y > 14 && c.y < 586 && !temParede(p, c, this.portaAberta)) return c;
+            // não deixa o prêmio ou o baú caírem em cima do laboratório ou do cachorro
+            const livre = c.distance(POS_LAB) > 80 && c.distance(POS_CACHORRO) > 45 && c.distance(POS_MUSICA) > 80;
+            if (livre && c.x > 14 && c.x < 786 && c.y > 14 && c.y < 586 && !temParede(p, c, this.portaAberta)) {
+                return c;
+            }
         }
         return p.clone();
     }
 
-    private soltarPremio(premio: Recompensa): void {
+    private soltarPremio(premio: Recompensa): Actor {
         const ator = new Actor({ pos: this.posicaoParaPremio(), z: 3.6 });
         ator.graphics.use(this.iconeDoPremio(premio.tipo));
         this.add(ator);
         this.premiosNoChao.push({ ator, tipo: premio.tipo });
+        return ator;
+    }
+
+    // o prêmio da tarefa fica guardado num baú perto do jogador
+    private guardarNoBau(premio: Recompensa): void {
+        this.baus.colocar(premio, this.posicaoParaPremio());
+    }
+
+    private abrirBau(bau: BauNoChao): void {
+        const premio = bau.premio;
+        const ator = this.soltarPremio(premio);
+        this.baus.abrir(bau, ator); // o baú some quando o jogador pegar o prêmio
+        this.mostrarAviso(premio.frase);
     }
 
     private coletarPremio(tipo: TipoRecompensa): void {
@@ -1051,6 +1132,9 @@ export class MyLevel extends Scene {
             case "portao":
                 this.portaoParaConstruir++;
                 this.portaoObtido = true;
+                break;
+            default:
+                this.itens.coletar(tipo);
                 break;
         }
     }
@@ -1085,6 +1169,8 @@ export class MyLevel extends Scene {
             if (premio.tipo === "cerca") contexto.cercasLivres = Math.max(0, contexto.cercasLivres - 1);
             if (premio.tipo === "portao") contexto.portaoObtido = true;
             if (premio.tipo === "gerador") contexto.gerador2Liberado = true;
+            if (premio.tipo === "livro") contexto.livroObtido = true;
+            if (premio.tipo === "arma") contexto.armaObtida = true;
         }
     }
 
@@ -1106,6 +1192,14 @@ export class MyLevel extends Scene {
             sementes: this.sementes,
             hortaVazia: this.hortas.some((h) => h.estagio === 0),
             plantouHoje: this.plantouHoje,
+            cachorroAlimentado: this.cachorro.alimentado,
+            racoes: this.itens.racoes,
+            manchasDeSangue: this.laboratorio.manchasNoChao,
+            amostras: this.laboratorio.amostras,
+            sangueColetadoHoje: this.sangueColetadoHoje,
+            analisadasHoje: this.analisadasHoje,
+            estresse: this.estresse.valor,
+            musicaHoje: this.musicaHoje,
         };
     }
 
@@ -1120,25 +1214,32 @@ export class MyLevel extends Scene {
         }
     }
 
-    // a tarefa foi concluída: entrega o prêmio que já estava anunciado no painel
+    // a tarefa foi concluída: o prêmio que já estava anunciado no painel vem num baú
     private aoConcluirTarefa(tarefa: Tarefa): void {
         let premio = this.recompensaDaTarefa.get(tarefa.id);
         if (!premio) return;
         // se não sobrou lugar para construir, a cerca vira tábuas
         if (premio.tipo === "cerca" && this.cercasLivres() <= 0) premio = recompensaDoTipo("tabua");
-        this.soltarPremio(premio);
-        this.mostrarAviso(premio.frase);
+        this.guardarNoBau(premio);
+        this.mostrarAviso("Tarefa cumprida! Apareceu um baú perto de você: aperte [E] para abrir.");
     }
 
-    // recompensa por sobreviver: a cada NOITES_POR_RECOMPENSA noites
-    private verificarRecompensaDeSobrevivencia(): void {
-        const noitesSobrevividas = this.diaAtual - 1;
-        if (noitesSobrevividas > 0 && noitesSobrevividas % NOITES_POR_RECOMPENSA === 0) {
+    // toda noite sobrevivida dá um prêmio (para o jogo não ficar difícil nem chato).
+    // A primeira noite sempre dá um trecho de cerca, para o jogador aprender a construir.
+    // A cada NOITES_POR_RECOMPENSA noites vem um bônus de tábuas.
+    private recompensarSobrevivencia(avisoSol: boolean): void {
+        const noite = this.diaAtual - 1;
+        let premio = noite === 1 ? recompensaDoTipo("cerca") : sortearRecompensa(this.contextoRecompensa());
+        if (premio.tipo === "cerca" && this.cercasLivres() <= 0) premio = recompensaDoTipo("tabua");
+        this.guardarNoBau(premio);
+
+        let texto = `Você sobreviveu à noite ${noite}! Prêmio no baú: ${premio.nome}. Aperte [E] no baú perto de você.`;
+        if (noite % NOITES_POR_RECOMPENSA === 0) {
             this.tabuas += TABUAS_POR_RECOMPENSA;
-            this.mostrarAviso(
-                `Sobreviveu a ${noitesSobrevividas} noites! Recompensa: +${TABUAS_POR_RECOMPENSA} tábuas.`,
-            );
+            texto += ` Bônus: +${TABUAS_POR_RECOMPENSA} tábuas.`;
         }
+        if (avisoSol) texto += " Os vampiros estão se adaptando ao sol! Use estacas (Q) contra os que sobrarem.";
+        this.mostrarAviso(texto, 8000);
     }
 
     // =====================================================================
@@ -1229,7 +1330,14 @@ export class MyLevel extends Scene {
                 aoJogarPedra: () => this.pedraAcertouCasa(),
                 aoArrombar: () => this.alternarPorta(true),
                 aoBaterBarreira: (b) => this.barreiraApanhou(b),
-                aoBaterJanela: () => this.camera.shake(1, 1, 80),
+                aoBaterJanela: () => {
+                    this.camera.shake(1, 1, 80);
+                    this.estresse.susto(1.5);
+                },
+                aoChamar: () => this.chamarReforco(),
+                aoMorrer: (pos) => {
+                    if (!this.fim) this.laboratorio.soltarSangue(pos);
+                },
             }),
         );
     }
@@ -1250,6 +1358,7 @@ export class MyLevel extends Scene {
     private pedraAcertouCasa(): void {
         if (this.fim) return;
         this.camera.shake(2.5, 2.5, 160);
+        this.estresse.susto(3);
         this.golpesPedra++;
 
         // a cada 8 pedradas, o alho da porta enfraquece um nível
@@ -1281,8 +1390,9 @@ export class MyLevel extends Scene {
         }
     }
 
-    // ao amanhecer: o sol queima os vampiros, mas alguns já se adaptaram e continuam por aí
-    private amanhecerParaVampiros(): void {
+    // ao amanhecer: o sol queima os vampiros, mas alguns já se adaptaram e continuam por aí.
+    // Devolve true na primeira vez que algum sobrevive (para avisar o jogador).
+    private amanhecerParaVampiros(): boolean {
         const chance = chanceDeSobreviverAoSol(this.diaAtual - 1);
         let sobreviventes = 0;
         for (const ator of this.actors) {
@@ -1296,12 +1406,25 @@ export class MyLevel extends Scene {
         }
         if (sobreviventes > 0 && !this.avisouSol) {
             this.avisouSol = true;
-            this.mostrarAviso("Os vampiros estão se adaptando ao sol! Use estacas (Q) contra os que sobrarem.", 7000);
+            return true;
         }
+        return false;
+    }
+
+    // todos os vampiros que estão em cena
+    private vampiros(): Inimigo[] {
+        return this.actors.filter((a): a is Inimigo => a instanceof Inimigo);
+    }
+
+    // um vampiro do nível 4 gritou: chega mais um (dentro do limite)
+    private chamarReforco(): void {
+        if (this.fim || this.dia || this.vampiros().length >= MAX_VAMPIROS) return;
+        this.criarInimigo();
+        this.mostrarAviso("Um vampiro chamou reforços!", 2500);
     }
 
     // =====================================================================
-    // ARMAS (tecla Q)
+    // ARMAS (tecla Q: pistola ou estaca; G: granada de luz; R: espelho)
     // =====================================================================
     private vampiroPerto(raio: number): Inimigo | undefined {
         const p = this.jogador.pos;
@@ -1312,6 +1435,16 @@ export class MyLevel extends Scene {
             if (!melhor || ator.pos.distance(p) < melhor.pos.distance(p)) melhor = ator;
         }
         return melhor;
+    }
+
+    // Q: atira se tiver pistola, bala e vampiro ao alcance; senão usa a estaca
+    private usarArma(): void {
+        const tiro = this.itens.atirar(this.jogador.pos, this.vampiros());
+        if (tiro) {
+            this.mostrarAviso(tiro, 2000);
+            return;
+        }
+        this.usarEstaca();
     }
 
     private usarEstaca(): void {
@@ -1335,10 +1468,110 @@ export class MyLevel extends Scene {
     }
 
     // =====================================================================
+    // CACHORRO E LABORATÓRIO
+    // =====================================================================
+    private interagirComCachorro(teclado: Keyboard, elapsedMs: number): void {
+        // (a barra só é zerada nas saídas abaixo: se zerasse aqui, segurar E nunca encheria a barra)
+        if (this.cachorro.alimentado) {
+            this.progressoTarefa = 0;
+            this.dicaAcao = "Cachorro alimentado: ele avisa quando vampiros chegam";
+            return;
+        }
+        if (this.itens.racoes < 1) {
+            this.progressoTarefa = 0;
+            this.dicaAcao = "Sem ração (ganhe nas tarefas)";
+            return;
+        }
+        this.dicaAcao = `Segure [E] para alimentar o cachorro (ração: ${this.itens.racoes})`;
+        if (this.segurarE(teclado, elapsedMs)) {
+            this.itens.racoes--;
+            this.cachorro.alimentar();
+            this.mostrarAviso("O cachorro comeu e está de guarda esta noite!", 3000);
+        }
+    }
+
+    private interagirComMusica(teclado: Keyboard, elapsedMs: number): void {
+        if (!this.casaComEnergia) {
+            this.progressoTarefa = 0;
+            this.dicaAcao = "A sala de música precisa de energia: ligue o gerador";
+            return;
+        }
+        if (this.estresse.valor < 5) {
+            this.progressoTarefa = 0;
+            this.dicaAcao = "Você está calmo: não precisa de música agora";
+            return;
+        }
+        this.dicaAcao = "Segure [E] para ouvir música e acalmar o estresse";
+        if (this.segurarE(teclado, elapsedMs)) {
+            this.estresse.acalmar(40);
+            this.musicaHoje++;
+            if (this.dia) {
+                this.mostrarAviso("A música acalmou você.", 3000);
+            } else {
+                // o barulho da música atrai vampiros: o próximo chega logo
+                this.tempoInimigo = Math.max(this.tempoInimigo, intervaloInimigo(this.diaAtual) - 500);
+                this.mostrarAviso("A música acalmou você, mas o barulho atraiu vampiros!", 4000);
+            }
+        }
+    }
+
+    private interagirComLaboratorio(teclado: Keyboard, elapsedMs: number): void {
+        if (this.laboratorio.amostras < 1) {
+            this.progressoTarefa = 0;
+            this.dicaAcao = "Laboratório: traga sangue de vampiro (mancha no chão)";
+            return;
+        }
+        if (!this.casaComEnergia) {
+            this.progressoTarefa = 0;
+            this.dicaAcao = "O scanner precisa de energia: ligue o gerador";
+            return;
+        }
+        this.dicaAcao = `Segure [E] para analisar a amostra (${this.laboratorio.amostras})`;
+        if (this.segurarE(teclado, elapsedMs)) {
+            const r = this.laboratorio.analisar(this.diaAtual);
+            this.analisadasHoje++;
+            let texto = r.texto;
+            if (r.bonusGranada) {
+                this.itens.coletar("granada");
+                texto += " Bônus: uma granada de luz!";
+            }
+            this.mostrarAviso(texto, 7000);
+        }
+    }
+
+    // =====================================================================
     // LOOP DO JOGO
     // =====================================================================
     override onPreUpdate(engine: Engine, elapsedMs: number): void {
         if (this.fim) return;
+        this.itens.atualizar(elapsedMs);
+        this.baus.atualizar(elapsedMs);
+        this.laboratorio.energia = this.casaComEnergia;
+        this.salaMusica.energia = this.casaComEnergia;
+
+        // estresse: sobe à noite com vampiros por perto e fora de casa
+        const vampirosPerto = this.vampiros().filter((v) => v.pos.distance(this.jogador.pos) < 220).length;
+        const emPanico = this.estresse.atualizar(elapsedMs, {
+            noite: !this.dia,
+            fora: !this.jogadorDentroDeCasa(),
+            vampirosPerto,
+        });
+        if (emPanico) {
+            this.camera.shake(2, 2, 300);
+            this.mostrarAviso("Você está em pânico! Ouça música na sala de música para se acalmar.", 3500);
+        }
+
+        // passar por cima de uma mancha de sangue coleta uma amostra
+        const coletadas = this.laboratorio.recolher(this.jogador.pos);
+        if (coletadas > 0) {
+            this.sangueColetadoHoje += coletadas;
+            this.mostrarAviso("Amostra de sangue coletada! Analise no laboratório, dentro da casa.", 3500);
+        }
+
+        // o cachorro late quando um vampiro chega perto
+        const avisoCao = this.cachorro.atualizar(elapsedMs, this.vampiros(), this.dia);
+        if (avisoCao) this.mostrarAviso(avisoCao, 3500);
+
         if (this.flashAmanhecer > 0) {
             this.flashAmanhecer = Math.max(0, this.flashAmanhecer - elapsedMs / 1500);
         }
@@ -1352,7 +1585,13 @@ export class MyLevel extends Scene {
         const teclado = engine.input.keyboard;
         if (teclado.wasPressed(Keys.T)) this.painelVisivel = !this.painelVisivel;
         if (teclado.wasPressed(Keys.B)) this.construirComB();
-        if (teclado.wasPressed(Keys.Q)) this.usarEstaca();
+        if (teclado.wasPressed(Keys.Q)) this.usarArma();
+        if (teclado.wasPressed(Keys.G)) {
+            this.mostrarAviso(this.itens.usarGranada(this.jogador.pos, this.vampiros()), 2500);
+        }
+        if (teclado.wasPressed(Keys.R)) {
+            this.mostrarAviso(this.itens.usarEspelho(this.jogador.pos, this.vampiros()), 2500);
+        }
 
         const p = this.jogador.pos;
         const pertoPorta = p.distance(POS_PORTA) < 85;
@@ -1360,9 +1599,22 @@ export class MyLevel extends Scene {
         const pertoGerador2 = this.gerador2Liberado && p.distance(POS_GERADOR2) < 70;
         const pertoPortao = this.estadoPortao !== "ausente" && p.distance(PORTAO_CENTRO) < 75;
         const cercaPerto = this.cercaDanificadaPerto();
+        const bauPerto = this.baus.fechadoPerto(p);
+        // o laboratório é grande: vale chegar de frente (a zona é um retângulo na frente dele)
+        const pertoLab = Math.abs(p.x - POS_LAB.x) < 62 && p.y < POS_LAB.y + 26;
+        const pertoMusica = p.distance(POS_MUSICA) < 70;
+        // o cachorro fica colado na sala de música: vale o que estiver mais perto
+        const pertoCachorro = p.distance(POS_CACHORRO) < 55 && p.distance(POS_CACHORRO) < p.distance(POS_MUSICA);
 
         this.dicaAcao = "";
-        if (pertoPorta) {
+        if (bauPerto) {
+            this.progressoTarefa = 0;
+            this.dicaAcao = "[E] Abrir o baú";
+            if (teclado.wasPressed(Keys.E)) this.abrirBau(bauPerto);
+        } else if (pertoCachorro) {
+            // vem antes da porta: o cachorro fica a menos de 85 px dela e a porta "roubava" a dica
+            this.interagirComCachorro(teclado, elapsedMs);
+        } else if (pertoPorta) {
             // Se tem alhos velhos/podres na porta e o jogador colheu alho fresco, oferece trocar!
             if (this.estadoColaresPorta > 0 && this.alhos > 0) {
                 this.dicaAcao = "Segure [E] para trocar os alhos velhos da porta";
@@ -1385,6 +1637,10 @@ export class MyLevel extends Scene {
             this.interagirComGerador1(teclado, elapsedMs);
         } else if (pertoGerador2) {
             this.interagirComGerador2(teclado, elapsedMs);
+        } else if (pertoLab) {
+            this.interagirComLaboratorio(teclado, elapsedMs);
+        } else if (pertoMusica) {
+            this.interagirComMusica(teclado, elapsedMs);
         } else if (pertoPortao) {
             this.interagirComPortao(teclado, elapsedMs);
         } else if (cercaPerto) {
@@ -1408,6 +1664,10 @@ export class MyLevel extends Scene {
                 if (teclado.wasPressed(Keys.E) && horta.interagir(this.dia)) {
                     this.alhos++;
                     this.alhosColhidosHoje++;
+                    if (Math.random() < CHANCE_SEMENTE_NA_COLHEITA) {
+                        this.sementes++;
+                        this.mostrarAviso("A colheita rendeu uma semente!", 2500);
+                    }
                 }
                 this.dicaAcao = horta.getDica(this.dia);
             }
@@ -1430,8 +1690,14 @@ export class MyLevel extends Scene {
                 this.diaAtual++;
                 this.alhosColhidosHoje = 0;
                 this.plantouHoje = 0;
+                this.sangueColetadoHoje = 0;
+                this.analisadasHoje = 0;
+                this.musicaHoje = 0;
+                this.estresse.acalmar(15); // sobreviver à noite alivia um pouco
+                this.cachorro.amanhecer();
+                this.baus.limparVazios();
                 this.flashAmanhecer = 1; // luz do sol nasce!
-                this.amanhecerParaVampiros();
+                const adaptouAgora = this.amanhecerParaVampiros();
                 // Ao amanhecer: o gerador 1 desliga e a tomada pode soltar; o gerador 2 gasta o combustível
                 this.gerador1Ligado = false;
                 if (Math.random() < CHANCE_TOMADA_SOLTA) this.tomadaSolta = true;
@@ -1442,11 +1708,13 @@ export class MyLevel extends Scene {
                 // os alhos da porta envelhecem um nível
                 this.estadoColaresPorta = Math.min(2, this.estadoColaresPorta + 1);
                 this.atualizarColaresPorta();
-                this.verificarRecompensaDeSobrevivencia();
+                this.recompensarSobrevivencia(adaptouAgora);
                 this.novoDia(); // sorteia as 3 tarefas do novo dia
             } else {
                 // o primeiro vampiro chega logo no começo da noite
                 this.tempoInimigo = Math.max(0, intervaloInimigo(this.diaAtual) - 2500);
+                // com o livro didático, a noite começa com uma dica
+                if (this.itens.livro) this.mostrarAviso(dicaDoLivro(this.diaAtual), 7000);
             }
         }
         if (!this.dia) {
@@ -1465,6 +1733,14 @@ export class MyLevel extends Scene {
         this.sementes = SEMENTES_INICIAIS;
         this.tabuas = TABUAS_INICIAIS;
         this.estacas = 0;
+        this.itens.reiniciar();
+        this.baus.reiniciar();
+        this.cachorro.reiniciar();
+        this.laboratorio.reiniciar();
+        this.estresse.reiniciar();
+        this.musicaHoje = 0;
+        this.sangueColetadoHoje = 0;
+        this.analisadasHoje = 0;
         this.combustiveis = 0;
         this.cercasParaConstruir = 0;
         this.portaoParaConstruir = 0;
@@ -1492,7 +1768,7 @@ export class MyLevel extends Scene {
         this.painelVisivel = true;
         this.textoRelogio = "Dia 1 (30)";
         this.dicaAcao = "";
-        this.jogador.pos = vec(555, 145);
+        this.jogador.pos = vec(540, 172); // meio do chão da casa, na frente do laboratório
         this.jogador.folego = 100;
         if (this.casa && this.barreirasPorta.length) {
             this.alternarPorta(false);

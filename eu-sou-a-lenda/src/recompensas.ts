@@ -3,7 +3,27 @@
 // perto do jogador, com uma frase de parabéns no meio da tela.
 // Para mudar as chances ou criar prêmios, edite só este arquivo.
 
-export type TipoRecompensa = "cerca" | "semente" | "tabua" | "estaca" | "combustivel" | "gerador" | "portao";
+// prêmios novos: a lógica deles fica em itens.ts
+export type TipoExtra = "livro" | "municao" | "arma" | "pregos" | "granada" | "espelho" | "racao";
+
+export type TipoRecompensa =
+    | "cerca"
+    | "semente"
+    | "tabua"
+    | "estaca"
+    | "combustivel"
+    | "gerador"
+    | "portao"
+    | TipoExtra;
+
+// os prêmios que têm ícone próprio na lista de imagens do level.ts (todos menos combustível e os extras)
+export type TipoComum = Exclude<TipoRecompensa, "combustivel" | TipoExtra>;
+
+const TIPOS_EXTRA: TipoRecompensa[] = ["livro", "municao", "arma", "pregos", "granada", "espelho", "racao"];
+
+export function ehExtra(tipo: TipoRecompensa): tipo is TipoExtra {
+    return TIPOS_EXTRA.includes(tipo);
+}
 
 export interface Recompensa {
     tipo: TipoRecompensa;
@@ -14,15 +34,23 @@ export interface Recompensa {
 // o portão só entra no sorteio depois de tantos trechos de cerca construídos
 export const PORTAO_APOS_CERCAS = 6;
 
-// chances relativas (a cerca tem 50% do total quando todos os prêmios estão disponíveis)
+// chances relativas. A cerca NÃO usa o número daqui: ela sempre fica com 50% do sorteio
+// (o peso dela é calculado em sortearRecompensa, somando o peso de todos os outros prêmios disponíveis)
 const PESOS: Record<TipoRecompensa, number> = {
-    cerca: 50,
+    cerca: 0,
     semente: 20,
     tabua: 10,
     estaca: 8,
     combustivel: 4,
     gerador: 4,
     portao: 4,
+    livro: 6,
+    municao: 6,
+    arma: 3,
+    pregos: 8,
+    granada: 6,
+    espelho: 5,
+    racao: 8,
 };
 
 const NOMES: Record<TipoRecompensa, string> = {
@@ -33,6 +61,13 @@ const NOMES: Record<TipoRecompensa, string> = {
     combustivel: "Combustível",
     gerador: "Gerador novo",
     portao: "Portão da cerca",
+    livro: "Livro didático",
+    municao: "Munição (+6)",
+    arma: "Pistola (6 balas)",
+    pregos: "Pregos (+5)",
+    granada: "Granada de luz",
+    espelho: "Espelho",
+    racao: "Ração (+2)",
 };
 
 const FRASES: Record<TipoRecompensa, string[]> = {
@@ -69,6 +104,34 @@ const FRASES: Record<TipoRecompensa, string[]> = {
         "Parabéns! Você ganhou o portão! Vá até o vão da cerca da frente e aperte B.",
         "Boa! O portão da fortaleza chegou. Vá até o vão da frente e aperte B.",
     ],
+    livro: [
+        "Parabéns! Você achou um livro didático sobre vampiros. No começo de cada noite ele diz o que esperar.",
+        "Boa! Um livro de estudos sobre os vampiros. Ele vai avisar quantos vêm a cada noite.",
+    ],
+    municao: [
+        "Parabéns! Você ganhou 6 balas. Aperte Q perto de um vampiro para atirar.",
+        "Boa! Munição nova para a pistola.",
+    ],
+    arma: [
+        "Parabéns! Você ganhou uma pistola com 6 balas. Aperte Q para atirar em um vampiro por perto.",
+        "Boa! Uma pistola! Aperte Q para atirar. Cada tiro gasta uma bala.",
+    ],
+    pregos: [
+        "Parabéns! Você ganhou 5 pregos. Eles são usados nos consertos no lugar das tábuas.",
+        "Boa! Pregos para consertar a cerca e o portão sem gastar tábuas.",
+    ],
+    granada: [
+        "Parabéns! Você ganhou uma granada de luz. Aperte G para ofuscar os vampiros por perto.",
+        "Boa! Uma granada de luz. Aperte G quando eles chegarem perto.",
+    ],
+    espelho: [
+        "Parabéns! Você ganhou um espelho. Aperte R para afastar os vampiros por perto.",
+        "Boa! Um espelho: aperte R e os vampiros por perto vão fugir um pouco.",
+    ],
+    racao: [
+        "Parabéns! Você ganhou 2 rações. Dê ao cachorro para ele ficar de guarda à noite.",
+        "Boa! Ração para o cachorro. Alimentado, ele avisa quando vampiros chegam.",
+    ],
 };
 
 export interface ContextoRecompensa {
@@ -76,6 +139,8 @@ export interface ContextoRecompensa {
     cercasConstruidas: number;
     portaoObtido: boolean;
     gerador2Liberado: boolean;
+    livroObtido: boolean;
+    armaObtida: boolean;
 }
 
 function escolher<T>(lista: T[]): T {
@@ -92,12 +157,20 @@ export function sortearRecompensa(ctx: ContextoRecompensa): Recompensa {
         if (tipo === "portao") return ctx.cercasConstruidas >= PORTAO_APOS_CERCAS && !ctx.portaoObtido;
         if (tipo === "gerador") return !ctx.gerador2Liberado;
         if (tipo === "combustivel") return ctx.gerador2Liberado;
+        if (tipo === "livro") return !ctx.livroObtido;
+        if (tipo === "arma") return !ctx.armaObtida;
+        if (tipo === "municao") return ctx.armaObtida;
         return true;
     });
-    const total = opcoes.reduce((soma, tipo) => soma + PESOS[tipo], 0);
+
+    // a cerca fica sempre com 50% das chances: o peso dela é igual à soma de todos os outros
+    const somaOutros = opcoes.filter((t) => t !== "cerca").reduce((soma, t) => soma + PESOS[t], 0);
+    const peso = (tipo: TipoRecompensa) => (tipo === "cerca" ? somaOutros : PESOS[tipo]);
+
+    const total = opcoes.reduce((soma, tipo) => soma + peso(tipo), 0);
     let sorteio = Math.random() * total;
     for (const tipo of opcoes) {
-        sorteio -= PESOS[tipo];
+        sorteio -= peso(tipo);
         if (sorteio <= 0) return recompensaDoTipo(tipo);
     }
     return recompensaDoTipo("semente");

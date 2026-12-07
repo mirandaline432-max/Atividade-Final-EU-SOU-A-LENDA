@@ -2,9 +2,10 @@
 
 export const DURACAO_DIA = 30000; // ms
 
-// a noite começa curta e vai crescendo a cada dia (até 60 s)
+// a noite começa curta e vai crescendo a cada dia, até no máximo 35 s (para continuar jogável)
+export const DURACAO_MAXIMA_NOITE = 35000; // ms
 export function duracaoNoite(dia: number): number {
-    return Math.min(60000, 20000 + 5000 * (dia - 1));
+    return Math.min(DURACAO_MAXIMA_NOITE, 20000 + 5000 * (dia - 1));
 }
 
 // tempo entre um vampiro e o próximo (diminui com os dias, mínimo 3 s)
@@ -52,4 +53,41 @@ export function intervaloPedra(nivel: number): number | null {
 // tempo entre pancadas numa cerca ou no portão
 export function intervaloPancada(nivel: number): number {
     return Math.max(900, 1700 - 250 * (nivel - 1));
+}
+
+// =====================================================================
+// NOVO: vampiros que chamam os outros (só no nível 4: cerco coordenado)
+// =====================================================================
+
+// de quanto em quanto tempo um vampiro tenta chamar reforços (null = ainda não chama)
+export function intervaloChamado(nivel: number): number | null {
+    return nivel >= 4 ? 14000 : null;
+}
+
+// chance de o grito realmente chamar outro vampiro
+export const CHANCE_CHAMAR = 0.6;
+
+// limite de vampiros ao mesmo tempo (os reforços não podem lotar o mapa)
+export const MAX_VAMPIROS = 14;
+
+// =====================================================================
+// NOVO: livro didático (a dica que aparece no começo de cada noite)
+// =====================================================================
+
+// quantos vampiros vêm numa noite, mais ou menos
+export function vampirosEstimados(dia: number): number {
+    return Math.max(1, Math.round(duracaoNoite(dia) / intervaloInimigo(dia)));
+}
+
+const DICAS_POR_NIVEL = [
+    "Eles ainda são bobos: só batem nas janelas.",
+    "Eles já procuram o ponto mais fraco da cerca e jogam pedras.",
+    "Eles rodeiam a casa inteira procurando uma entrada.",
+    "Eles atacam em grupo e chamam reforços. Cuidado!",
+];
+
+export function dicaDoLivro(dia: number): string {
+    const nivel = nivelDeInteligencia(dia);
+    const sol = chanceDeSobreviverAoSol(dia - 1) > 0 ? " Alguns já resistem ao sol." : "";
+    return `Livro: esta noite vêm uns ${vampirosEstimados(dia)} vampiros (nível ${nivel}). ${DICAS_POR_NIVEL[nivel - 1]}${sol}`;
 }

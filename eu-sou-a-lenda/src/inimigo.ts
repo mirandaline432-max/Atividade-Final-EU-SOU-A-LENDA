@@ -2,7 +2,14 @@ import { Actor, Animation, Color, CollisionType, Engine, Font, Label, Vector, ve
 import { Player } from "./player";
 import { getSpritesAndAnimations } from "./resources";
 import { Barreira, FRENTE_DA_PORTA, JANELA_FRENTE, JANELA_FUNDOS, RONDA, proximoPasso, temParede } from "./casa";
-import { FRASES_POR_NIVEL, chanceDeFala, intervaloPancada, intervaloPedra } from "./dificuldade";
+import {
+    CHANCE_CHAMAR,
+    FRASES_POR_NIVEL,
+    chanceDeFala,
+    intervaloChamado,
+    intervaloPancada,
+    intervaloPedra,
+} from "./dificuldade";
 
 const DISTANCIA_TOQUE = 32;
 const TEMPO_ARROMBAR = 2500; // ms batendo na porta
@@ -29,6 +36,8 @@ export interface OpcoesInimigo {
     aoArrombar: () => void;
     aoBaterBarreira: (barreira: Barreira) => void;
     aoBaterJanela: () => void;
+    aoChamar?: (inimigo: Inimigo) => void; // NOVO: nível 4 grita e chama outro vampiro
+    aoMorrer?: (pos: Vector) => void; // NOVO: o vampiro morreu à noite (deixa sangue)
 }
 
 export class Inimigo extends Actor {
@@ -39,12 +48,18 @@ export class Inimigo extends Actor {
     private tempoBarreira = 0;
     private tempoJanela = 0;
     private tempoBatida = 0;
+    private tempoChamado = Math.random() * 6000; // NOVO
     private delta = 0; // ms do quadro atual
     private tempoQueima = 0;
     private queimando = false;
     private ponto = -1; // próximo ponto da ronda
     private sentido = Math.random() < 0.5 ? 1 : -1;
     private janela: Vector = Math.random() < 0.5 ? JANELA_FRENTE : JANELA_FUNDOS;
+
+    // NOVO: efeitos da granada de luz e do espelho
+    private ofuscadoMs = 0;
+    private afastadoMs = 0;
+    private afastarDe: Vector = Vector.Zero;
 
     // adaptado ao sol: não queima ao amanhecer e continua rondando de dia
     sobreviveuAoSol = false;
@@ -74,7 +89,7 @@ export class Inimigo extends Actor {
         }
     }
 
-    // sol, alho ou estaca: para, some aos poucos e morre
+    // sol, alho, estaca ou tiro: para, some aos poucos e morre
     queimarAoAmanhecer(): void {
         if (this.queimando) return;
         this.queimando = true;
@@ -86,15 +101,45 @@ export class Inimigo extends Actor {
         this.sobreviveuAoSol = true;
     }
 
+    // NOVO: granada de luz: fica parado e meio apagado por `ms`
+    ofuscar(ms: number): void {
+        this.ofuscadoMs = Math.max(this.ofuscadoMs, ms);
+    }
+
+    // NOVO: espelho: foge para longe do ponto `de` por `ms`
+    afastar(de: Vector, ms: number): void {
+        this.afastadoMs = Math.max(this.afastadoMs, ms);
+        this.afastarDe = de.clone();
+    }
+
     override onPreUpdate(_engine: Engine, elapsedMs: number): void {
         if (this.queimando) {
             this.tempoQueima += elapsedMs;
             this.graphics.opacity = Math.max(0, 1 - this.tempoQueima / TEMPO_QUEIMAR);
-            if (this.tempoQueima >= TEMPO_QUEIMAR) this.kill();
+            if (this.tempoQueima >= TEMPO_QUEIMAR) {
+                if (!this.o.ehDia()) this.o.aoMorrer?.(this.pos.clone());
+                this.kill();
+            }
             return;
         }
 
         this.delta = elapsedMs;
+
+        if (this.ofuscadoMs > 0) {
+            this.ofuscadoMs -= elapsedMs;
+            this.vel = Vector.Zero;
+            this.graphics.use(this.walkAnim);
+            this.graphics.opacity = 0.55;
+            return;
+        }
+        if (this.afastadoMs > 0) {
+            this.fugir(elapsedMs);
+            return;
+        }
+        this.graphics.opacity = 1;
+
+        this.chamarOutros(elapsedMs);
+
         const situacao = this.o.situacao();
         if (situacao === "rondar") this.rondar(elapsedMs);
         else if (situacao === "arrombar") this.arrombar(elapsedMs);
@@ -104,6 +149,43 @@ export class Inimigo extends Actor {
     // de dia os sobreviventes andam mais devagar
     private velocidadeAtual(): number {
         return this.o.velocidade * (this.o.ehDia() ? 0.7 : 1);
+    }
+
+    // NOVO: nível 4 grita e chama outro vampiro (o level cria o reforço)
+    private chamarOutros(elapsedMs: number): void {
+        const intervalo = intervaloChamado(this.o.nivel);
+        if (intervalo === null || !this.o.aoChamar || this.o.ehDia()) return;
+        this.tempoChamado += elapsedMs;
+        if (this.tempoChamado < intervalo) return;
+        this.tempoChamado = 0;
+        if (Math.random() >= CHANCE_CHAMAR) return;
+
+        const grito = new Label({
+            text: "VENHAM!",
+            pos: vec(-150, -430),
+            font: new Font({ size: 85, color: Color.fromHex("#f87171") }),
+            z: 15,
+        });
+        this.addChild(grito);
+        grito.actions.delay(1800).die();
+        this.o.aoChamar(this);
+    }
+
+    // NOVO: foge do ponto do espelho, sem atravessar paredes
+    private fugir(elapsedMs: number): void {
+        this.afastadoMs -= elapsedMs;
+        this.graphics.opacity = 1;
+        const direcao = this.pos.sub(this.afastarDe);
+        const unitario = direcao.normalize();
+        const destino = this.pos.add(unitario.scale(24));
+        if (direcao.distance() < 1 || temParede(this.pos, destino, this.o.portaAberta())) {
+            this.vel = Vector.Zero;
+            return;
+        }
+        this.vel = unitario.scale(this.velocidadeAtual() * 1.4);
+        this.walkAnim.flipHorizontal = direcao.x < 0;
+        this.attackAnim.flipHorizontal = direcao.x < 0;
+        this.graphics.use(this.walkAnim);
     }
 
     private rondar(elapsedMs: number): void {

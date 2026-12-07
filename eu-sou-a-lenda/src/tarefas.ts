@@ -20,6 +20,16 @@ export interface EstadoTarefas {
     sementes: number;
     hortaVazia: boolean;
     plantouHoje: number;
+    // NOVO (etapa 2)
+    cachorroAlimentado: boolean;
+    racoes: number;
+    manchasDeSangue: number; // manchas no chão esperando coleta
+    amostras: number; // amostras de sangue na mão
+    sangueColetadoHoje: number;
+    analisadasHoje: number;
+    // NOVO (etapa 3)
+    estresse: number; // 0 a 100
+    musicaHoje: number;
 }
 
 export interface Tarefa {
@@ -91,8 +101,32 @@ export const TAREFAS: Tarefa[] = [
         feita: (e) => e.cercasDanificadas === 0,
         disponivel: (e) => e.cercasDanificadas > 0,
     },
-    // Próximas (entram quando a mecânica existir):
-    // coletar_sangue, analisar_amostra, alimentar_cachorro, ouvir_musica
+    // NOVO (etapa 2)
+    {
+        id: "alimentar_cachorro",
+        texto: () => "Alimentar o cachorro",
+        feita: (e) => e.cachorroAlimentado,
+        disponivel: (e) => !e.cachorroAlimentado && e.racoes > 0,
+    },
+    {
+        id: "coletar_sangue",
+        texto: () => "Coletar sangue de vampiro",
+        feita: (e) => e.sangueColetadoHoje >= 1,
+        disponivel: (e) => e.manchasDeSangue > 0,
+    },
+    {
+        id: "analisar_amostra",
+        texto: () => "Analisar a amostra no laboratório",
+        feita: (e) => e.analisadasHoje >= 1,
+        disponivel: (e) => e.amostras > 0,
+    },
+    // NOVO (etapa 3)
+    {
+        id: "ouvir_musica",
+        texto: () => "Ouvir música para se acalmar",
+        feita: (e) => e.musicaHoje >= 1,
+        disponivel: (e) => e.estresse >= 20,
+    },
 ];
 
 // filtra as tarefas disponíveis (e ainda não feitas), embaralha (Fisher-Yates) e devolve `quantidade`

@@ -7,46 +7,47 @@ const linha = (pontos: [number, number][]): Parede[] =>
     pontos.slice(1).map((p, i) => [vec(pontos[i][0], pontos[i][1]), vec(p[0], p[1])]);
 
 export const PAREDES_FIXAS: Parede[] = [
-    // contorno de fora
+    // contorno de fora (a base das paredes da casa, seguindo o desenho)
     ...linha([
-        [433, 233],
-        [351, 185],
-        [361, 114],
-        [540, 21],
-        [773, 124],
-        [773, 197],
-        [568, 294],
-        [485, 261],
+        [432, 227],
+        [354, 188],
+        [350, 112],
+        [540, 19],
+        [777, 123],
+        [778, 195],
+        [679, 240],
+        [563, 307],
+        [488, 256],
     ]),
     // contorno de dentro (chão visível)
     ...linha([
-        [433, 144],
-        [411, 132],
+        [440, 164],
+        [405, 139],
         [543, 61],
-        [715, 136],
-        [555, 211],
-        [485, 172],
+        [735, 152],
+        [563, 232],
+        [495, 195],
     ]),
     // batentes da porta
     ...linha([
-        [433, 144],
-        [433, 233],
+        [440, 164],
+        [432, 227],
     ]),
     ...linha([
-        [485, 172],
-        [485, 261],
+        [495, 195],
+        [488, 256],
     ]),
 ];
 
 // só bloqueiam com a porta fechada
 export const PAREDES_PORTA: Parede[] = [
     ...linha([
-        [433, 233],
-        [485, 261],
+        [432, 227],
+        [488, 256],
     ]),
     ...linha([
-        [433, 144],
-        [485, 172],
+        [440, 164],
+        [495, 195],
     ]),
 ];
 
@@ -237,15 +238,15 @@ const LINHAS_CERCA: [number, number, number, number, boolean, number, number, st
 export const RONDA = [
     vec(320, 228),
     vec(450, 330),
-    vec(600, 345),
-    vec(785, 250),
-    vec(785, 100),
+    vec(610, 355),
+    vec(789, 250),
+    vec(789, 100),
     vec(545, 5),
     vec(335, 95),
 ];
 
-export const FRENTE_DA_PORTA = vec(459, 270);
-export const DENTRO_DA_PORTA = vec(459, 146);
+export const FRENTE_DA_PORTA = vec(460, 268);
+export const DENTRO_DA_PORTA = vec(472, 163);
 
 const PORTAO = [RUA_DO_PORTAO, vec(276, 385), vec(318, 355)]; // rua, vão e quintal
 
